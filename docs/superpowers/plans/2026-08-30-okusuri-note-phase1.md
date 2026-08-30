@@ -799,7 +799,7 @@ import { decodeShiftJisBytes } from './decode';
 describe('decodeShiftJisBytes', () => {
   it('decodes Shift_JIS bytes back to the original Unicode string', () => {
     const original = 'ノルバスク錠２．５ｍｇ';
-    const sjisArray = Encoding.convert(original, { to: 'SJIS', from: 'UNICODE' });
+    const sjisArray = Encoding.convert(original, { to: 'SJIS', from: 'UNICODE', type: 'array' });
     const bytes = Uint8Array.from(sjisArray);
 
     expect(decodeShiftJisBytes(bytes)).toBe(original);
@@ -2825,7 +2825,9 @@ const EXAMPLE_1 =
 // html5-qrcode（内部のjsQR）がQRのバイトモード区間を1バイト=1コードポイントとして
 // 文字列化した状態を再現する。実装側はこれを逆変換してShift_JISとしてデコードする。
 function encodeAsScannerWouldReturn(text: string): string {
-  const sjisBytes = Uint8Array.from(Encoding.convert(text, { to: 'SJIS', from: 'UNICODE' }));
+  const sjisBytes = Uint8Array.from(
+    Encoding.convert(text, { to: 'SJIS', from: 'UNICODE', type: 'array' }),
+  );
   return String.fromCharCode(...sjisBytes);
 }
 
