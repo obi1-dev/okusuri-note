@@ -1996,7 +1996,8 @@ git commit -m "feat: add PrescriptionsContext for in-memory decrypted list state
 import 'fake-indexeddb/auto';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { db } from '../../storage/db';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { OnboardingScreen } from './OnboardingScreen';
 
@@ -2010,6 +2011,12 @@ async function typePasscode(user: ReturnType<typeof userEvent.setup>, digits: st
     await user.click(screen.getByRole('button', { name: digit }));
   }
 }
+
+// このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
+// 各テスト後に authConfig をクリアしてテスト順序への依存をなくす
+afterEach(async () => {
+  await db.authConfig.clear();
+});
 
 describe('OnboardingScreen', () => {
   it('unlocks the app after entering the same 6-digit passcode twice', async () => {
@@ -2300,11 +2307,19 @@ import 'fake-indexeddb/auto';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createPrescription, createMedication } from '../../domain/factory';
+import { db } from '../../storage/db';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { PrescriptionsProvider, usePrescriptions } from '../../context/PrescriptionsContext';
 import { PrescriptionListScreen } from './PrescriptionListScreen';
+
+// このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
+// 各テスト後にクリアしてテスト順序への依存をなくす
+afterEach(async () => {
+  await db.authConfig.clear();
+  await db.prescriptions.clear();
+});
 
 function Harness() {
   const auth = useAuth();
@@ -2769,8 +2784,10 @@ git commit -m "feat: add manual prescription entry form"
 - Test: `src/features/qrScan/QrScanScreen.test.tsx`
 
 **Interfaces:**
-- Consumes: `parseJahisText`, `JahisParseError` from `../../jahis/parser` (Task 8); `usePrescriptions` from `../../context/PrescriptionsContext` (Task 14); `Html5Qrcode` from `html5-qrcode`.
+- Consumes: `parseJahisText`, `JahisParseError` from `../../jahis/parser` (Task 8); `decodeShiftJisBytes` from `../../jahis/decode` (Task 7); `usePrescriptions` from `../../context/PrescriptionsContext` (Task 14); `Html5Qrcode` from `html5-qrcode`.
 - Produces: `QrScanScreen` component — routed at `/scan` by `App` (Task 22).
+
+`html5-qrcode`'s success callback (`qrCodeSuccessCallback(decodedText, decodedResult)`) only ever hands back a decoded JS string — it never exposes the raw bytes it read off the QR code. Its underlying decoder converts a QR byte-mode segment to a string by mapping each byte 0–255 directly to one UTF-16 code unit (a Latin-1-style passthrough), because the QR standard itself does not define what encoding byte-mode content uses. Since JAHIS payloads are Shift_JIS, this component must first reverse that passthrough (`decodedText` → `Uint8Array` via `charCodeAt`) to recover the original bytes, then run them through `decodeShiftJisBytes` (Task 7) before calling `parseJahisText` (Task 8). Passing `decodedText` straight to `parseJahisText` — skipping `decodeShiftJisBytes` entirely — would silently corrupt every Japanese character in the payload; every implementer of this task must wire `decodeShiftJisBytes` in, not just import it.
 
 - [ ] **Step 1: Install html5-qrcode**
 
@@ -2780,16 +2797,18 @@ npm install html5-qrcode
 
 - [ ] **Step 2: Write the failing test**
 
-The camera itself cannot run in a test environment, so the test mocks `html5-qrcode` and drives its success callback directly, exercising the real parse-and-save integration.
+The camera itself cannot run in a test environment, so the test mocks `html5-qrcode` and drives its success callback directly, exercising the real parse-and-save integration. The fixture is put through the same Shift_JIS-encode-then-Latin1-passthrough transform a real scan would produce, so the test only passes if the component correctly reverses it.
 
 ```tsx
 // src/features/qrScan/QrScanScreen.test.tsx
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import React from 'react';
+import Encoding from 'encoding-japanese';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../../storage/db';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { PrescriptionsProvider, usePrescriptions } from '../../context/PrescriptionsContext';
 import { QrScanScreen } from './QrScanScreen';
@@ -2802,6 +2821,13 @@ const EXAMPLE_1 =
   '51,医療法人 工業会病院,13,1,1234567\r\n' +
   '201,1,ｺﾘｵﾊﾟﾝｶﾌﾟｾﾙ5mg,4,Ｃ,1,\r\n' +
   '301,1,【分２ 朝夕食後服用】,5,日分,1,1,\r\n';
+
+// html5-qrcode（内部のjsQR）がQRのバイトモード区間を1バイト=1コードポイントとして
+// 文字列化した状態を再現する。実装側はこれを逆変換してShift_JISとしてデコードする。
+function encodeAsScannerWouldReturn(text: string): string {
+  const sjisBytes = Uint8Array.from(Encoding.convert(text, { to: 'SJIS', from: 'UNICODE' }));
+  return String.fromCharCode(...sjisBytes);
+}
 
 let capturedOnSuccess: ((decodedText: string) => void) | null = null;
 
@@ -2837,6 +2863,13 @@ function UnlockedApp() {
   );
 }
 
+// このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
+// 各テスト後にクリアしてテスト順序への依存をなくす
+afterEach(async () => {
+  await db.authConfig.clear();
+  await db.prescriptions.clear();
+});
+
 describe('QrScanScreen', () => {
   it('parses a scanned JAHIS payload and saves it as a prescription', async () => {
     capturedOnSuccess = null;
@@ -2849,7 +2882,7 @@ describe('QrScanScreen', () => {
     );
 
     await waitFor(() => expect(capturedOnSuccess).not.toBeNull());
-    await capturedOnSuccess?.(EXAMPLE_1);
+    await capturedOnSuccess?.(encodeAsScannerWouldReturn(EXAMPLE_1));
 
     expect(await screen.findByTestId('count')).toHaveTextContent('1');
   });
@@ -2865,7 +2898,7 @@ describe('QrScanScreen', () => {
     );
 
     await waitFor(() => expect(capturedOnSuccess).not.toBeNull());
-    await capturedOnSuccess?.('not-jahis-data');
+    await capturedOnSuccess?.(encodeAsScannerWouldReturn('not-jahis-data'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('サポート外のQRコードです');
   });
@@ -2884,6 +2917,7 @@ Expected: FAIL with "Cannot find module './QrScanScreen'"
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Html5Qrcode } from 'html5-qrcode';
+import { decodeShiftJisBytes } from '../../jahis/decode';
 import { JahisParseError, parseJahisText } from '../../jahis/parser';
 import { usePrescriptions } from '../../context/PrescriptionsContext';
 
@@ -2905,7 +2939,11 @@ export function QrScanScreen() {
         { fps: 10, qrbox: 250 },
         async (decodedText: string) => {
           try {
-            const prescription = parseJahisText(decodedText);
+            // html5-qrcode（内部のjsQR）はQRのバイトモード区間を1バイト=1コードポイントとして
+            // 文字列化するため、元のShift_JISバイト列に復元してからデコードする
+            const rawBytes = Uint8Array.from(decodedText, (c) => c.charCodeAt(0));
+            const jahisText = decodeShiftJisBytes(rawBytes);
+            const prescription = parseJahisText(jahisText);
             await scanner.stop();
             await addPrescription(prescription);
             navigate('/');
@@ -3141,7 +3179,8 @@ Expected: PASS
 import 'fake-indexeddb/auto';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../../storage/db';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { SettingsScreen } from './SettingsScreen';
 
@@ -3154,6 +3193,12 @@ function Harness() {
     </div>
   );
 }
+
+// このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
+// 各テスト後にクリアしてテスト順序への依存をなくす
+afterEach(async () => {
+  await db.authConfig.clear();
+});
 
 describe('SettingsScreen', () => {
   beforeEach(() => {
