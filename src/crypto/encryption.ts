@@ -6,7 +6,7 @@ export interface EncryptedPayload {
 }
 
 export async function encrypt(key: CryptoKey, plaintext: string): Promise<EncryptedPayload> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv: Uint8Array<ArrayBuffer> = crypto.getRandomValues(new Uint8Array(12));
   const data = new TextEncoder().encode(plaintext);
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
   return {
