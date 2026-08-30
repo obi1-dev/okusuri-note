@@ -1127,7 +1127,7 @@ export function parseJahisText(rawText: string): Prescription {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run src/jahis/parser.test.ts`
-Expected: PASS (8 tests)
+Expected: PASS (6 tests)
 
 - [ ] **Step 5: Commit**
 
