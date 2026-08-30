@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { db } from '../../storage/db';
@@ -20,11 +20,8 @@ async function typePasscode(user: ReturnType<typeof userEvent.setup>, digits: st
 
 // このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
 // 各テスト後に authConfig をクリアしてテスト順序への依存をなくす。
-// また、このプロジェクトの vitest 設定では globals が無効なため
-// @testing-library/react の自動 cleanup が効かず、前のテストの DOM が
-// 残ってしまう（同じ文字の button が複数ヒットする）。明示的に cleanup() する。
+// DOM cleanup は src/test-setup.ts で自動的に行われるため、ここではデータベースのみクリアする。
 afterEach(async () => {
-  cleanup();
   await db.authConfig.clear();
 });
 
