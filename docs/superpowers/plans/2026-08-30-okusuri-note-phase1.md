@@ -938,17 +938,21 @@ describe('parseJahisText — example 3 (doctor info, supplemental notes, remarks
     const prescription = parseJahisText(EXAMPLE_3);
 
     expect(prescription.prescribingDoctorName).toBe('工業会 次郎');
-    expect(prescription.medications).toHaveLength(6);
+    // RP1に2剤、RP2に3剤、RP3〜6に各1剤 = 合計9件（201レコードごとに1件、RP番号でまとめない）
+    expect(prescription.medications).toHaveLength(9);
 
     const [drug1, drug2] = prescription.medications;
-    expect(drug1.supplementalNotes).toEqual(['朝：３Ｃ、昼：２Ｃ、夕：１Ｃ']);
+    // 281（薬品補足）は直前の201に位置的に紐付く: drug1には1つ目の281のみ
+    // 311（用法補足）は301と同じくRP番号で全薬品にブロードキャストされる: RP1の両剤に「一包化」が付く
+    expect(drug1.supplementalNotes).toEqual(['朝：３Ｃ、昼：２Ｃ、夕：１Ｃ', '一包化']);
     expect(drug2.supplementalNotes).toEqual(['朝：１錠、昼：３錠、夕：２錠', '一包化']);
   });
 
   it('leaves usageText undefined when the 301 record has an empty usage name', () => {
     const prescription = parseJahisText(EXAMPLE_3);
 
-    const drug5 = prescription.medications[4]; // ﾍﾟﾝﾆｰﾄﾞﾙ, RP5, empty usage name
+    // 出現順: 0,1=RP1(2剤) 2,3,4=RP2(3剤) 5=RP3 6=RP4 7=RP5(ﾍﾟﾝﾆｰﾄﾞﾙ) 8=RP6
+    const drug5 = prescription.medications[7]; // ﾍﾟﾝﾆｰﾄﾞﾙ, RP5, empty usage name
     expect(drug5.name).toBe('ﾍﾟﾝﾆｰﾄﾞﾙ');
     expect(drug5.usageText).toBeUndefined();
     expect(drug5.daysOrCount).toBe('1調剤');
