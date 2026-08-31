@@ -1,7 +1,7 @@
 // src/features/settings/SettingsScreen.test.tsx
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../storage/db';
@@ -17,6 +17,19 @@ function Harness() {
       <SettingsScreen />
     </div>
   );
+}
+
+// auth.setup() is fire-and-forget from the button's onClick (PBKDF2 key derivation is a
+// genuinely async Web Crypto operation, not just a microtask), so clicking "setup" alone
+// does not guarantee the auth config has been written to `db` by the time the next
+// action runs. Tests that type into the passcode fields afterward happen to get enough
+// delay from userEvent.type's multiple keystrokes, but tests that act immediately after
+// clicking "setup" (e.g. uploading a file) need an explicit wait to avoid flakiness.
+async function completeSetup(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByText('setup'));
+  await waitFor(async () => {
+    expect(await verifyPasscode(db, '123456')).not.toBeNull();
+  });
 }
 
 // このファイル内の複数テストは src/storage/db.ts のシングルトン db を共有するため、
@@ -38,7 +51,7 @@ describe('SettingsScreen', () => {
         <Harness />
       </AuthProvider>,
     );
-    await user.click(screen.getByText('setup'));
+    await completeSetup(user);
 
     await user.type(screen.getByLabelText('現在のパスコード'), '123456');
     await user.type(screen.getByLabelText('新しいパスコード'), '654321');
@@ -54,7 +67,7 @@ describe('SettingsScreen', () => {
         <Harness />
       </AuthProvider>,
     );
-    await user.click(screen.getByText('setup'));
+    await completeSetup(user);
 
     await user.type(screen.getByLabelText('現在のパスコード'), '000000');
     await user.type(screen.getByLabelText('新しいパスコード'), '654321');
@@ -72,7 +85,7 @@ describe('SettingsScreen', () => {
         <Harness />
       </AuthProvider>,
     );
-    await user.click(screen.getByText('setup'));
+    await completeSetup(user);
 
     await user.type(screen.getByLabelText('現在のパスコード'), '123456');
     await user.type(screen.getByLabelText('新しいパスコード'), '12345');
@@ -94,7 +107,7 @@ describe('SettingsScreen', () => {
         <Harness />
       </AuthProvider>,
     );
-    await user.click(screen.getByText('setup'));
+    await completeSetup(user);
 
     const malformedFile = new File(['not valid json'], 'backup.json', {
       type: 'application/json',
@@ -117,7 +130,7 @@ describe('SettingsScreen', () => {
         <Harness />
       </AuthProvider>,
     );
-    await user.click(screen.getByText('setup'));
+    await completeSetup(user);
 
     await user.click(screen.getByRole('button', { name: '手動でロック' }));
 
