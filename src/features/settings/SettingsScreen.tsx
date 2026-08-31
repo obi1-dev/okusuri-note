@@ -26,11 +26,20 @@ export function SettingsScreen() {
 
     const success = await changePasscode(db, currentPasscode, newPasscode);
     setMessage(
-      success ? 'パスコードを変更しました。' : '現在のパスコードが正しくありません。',
+      success
+        ? 'パスコードを変更しました。新しいパスコードで再度アンロックしてください。'
+        : '現在のパスコードが正しくありません。',
     );
     if (success) {
       setCurrentPasscode('');
       setNewPasscode('');
+      // changePasscode は全処方箋を新しい鍵で再暗号化し authConfig を上書きするが、
+      // AuthContext がメモリに保持している cryptoKey は古い鍵のままになる。ロックせずに
+      // このまま処方箋を追加すると古い鍵で暗号化されて保存され、その行は新しい鍵では
+      // 永久に復号できない。loadAllDecryptedPrescriptions は Promise.all で一括復号する
+      // ため、その1行のせいで以後アンロックのたびに一覧全体の読み込みが失敗する。
+      // バックアップ取り込み（handleImport）と同じ理由でここでもロックする。
+      lock();
     }
   };
 
