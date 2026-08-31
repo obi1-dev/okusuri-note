@@ -24,10 +24,21 @@ export function QrScanScreen() {
         { fps: 10, qrbox: 250 },
         async (decodedText: string) => {
           try {
-            // html5-qrcode（内部のjsQR）はQRのバイトモード区間を1バイト=1コードポイントとして
-            // 文字列化するため、元のShift_JISバイト列に復元してからデコードする
-            const rawBytes = Uint8Array.from(decodedText, (c) => c.charCodeAt(0));
-            const jahisText = decodeShiftJisBytes(rawBytes);
+            // html5-qrcode の内部デコーダは ZXing で、独自の文字コード推定
+            // （guessEncoding）を持つ。連続する2バイト文字が3つ以上あれば SHIFT_JIS と
+            // 判定し、TextDecoder('SHIFT_JIS') で復号済みのUnicode文字列を返す。
+            // JAHISのペイロードは施設名・薬剤名・医師名など日本語だらけなので、実機では
+            // この推定が発火する可能性が高い。その復号済み文字列に対して
+            // charCodeAt(0) でバイト列復元をかけると、日本語のコードポイントが下位1バイトに
+            // 切り詰められて壊れてしまうため、その場合は復元処理を飛ばす必要がある。
+            //
+            // 推定が発火しなかった場合、ZXingはバイトモード区間を1バイト=1コードポイントで
+            // 文字列化して返すので、全ての文字が 0x00〜0xFF に収まる。逆に 0xFF を超える
+            // コードポイントが1つでもあれば、それは既に正しく復号された日本語である。
+            const alreadyDecoded = [...decodedText].some((c) => (c.codePointAt(0) ?? 0) > 0xff);
+            const jahisText = alreadyDecoded
+              ? decodedText
+              : decodeShiftJisBytes(Uint8Array.from(decodedText, (c) => c.charCodeAt(0)));
             const prescription = parseJahisText(jahisText);
             await scanner.stop();
             await addPrescription(prescription);
