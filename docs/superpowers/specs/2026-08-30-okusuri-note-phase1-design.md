@@ -58,16 +58,18 @@ Cloudflare Workers Static Assets を使用（Cloudflare Pagesは新規プロジ�
 // wrangler.jsonc
 {
   "name": "okusuri-note",
-  "main": "src/worker.ts",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-08-30",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
   }
 }
 ```
 
-軽量なWorker（`src/worker.ts`）で `env.ASSETS.fetch(request)` の結果にCSP等のセキュリティヘッダーを付与して返す。バックエンドAPIは持たないため `run_worker_first` は使用しない（デフォルトの `false` のまま、静的配信を優先）。
+軽量なWorker（`worker/index.ts`）で `env.ASSETS.fetch(request)` の結果にCSP等のセキュリティヘッダーを付与して返す。`assets.binding` を明示しないと `env.ASSETS` が未定義になりデプロイが機能しないため必須。また `run_worker_first` は `true` にする — デフォルトの `false` のままだと静的アセットに一致するリクエスト（`/` や `/assets/*.js` など、実際のトラフィックの大半）がWorkerを経由せず直接配信され、セキュリティヘッダーが本番で一切付与されなくなってしまう（最終レビューで発見）。
 
 ## 5. データモデル
 
