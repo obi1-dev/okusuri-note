@@ -4,6 +4,13 @@
   "compatibility_date": "2026-08-30",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    // これを指定しないと env.ASSETS バインディングが生成されず、
+    // worker/index.ts の env.ASSETS.fetch() が全リクエストで TypeError になる。
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // デフォルトの false のままだと、静的アセットに一致するリクエスト
+    // （`/` や `/assets/*.js` など実トラフィックの大半）が Worker を経由せず
+    // 直接配信され、addSecurityHeaders が本番で一切適用されなくなる。
+    "run_worker_first": true
   }
 }
