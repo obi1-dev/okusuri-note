@@ -4,6 +4,12 @@ import { db } from '../../storage/db';
 import { changePasscode } from '../../services/passcodeChangeService';
 import { exportBackup, importBackup } from '../../services/backupService';
 
+// アプリ内の他のパスコード入力箇所（NumericPad 経由の OnboardingScreen/LockScreen）は
+// 常にちょうど6桁の数字しか送出しない。ここで形式チェックをせずに changePasscode を
+// 呼んでしまうと、6桁数字以外の新パスコードで変更が成功してしまい、以後
+// LockScreen からは二度とアンロックできなくなる（ロックアウト）。
+const PASSCODE_PATTERN = /^\d{6}$/;
+
 export function SettingsScreen() {
   const { lock } = useAuth();
   const [currentPasscode, setCurrentPasscode] = useState('');
@@ -12,6 +18,12 @@ export function SettingsScreen() {
 
   const handleChangePasscode = async (event: FormEvent) => {
     event.preventDefault();
+
+    if (!PASSCODE_PATTERN.test(currentPasscode) || !PASSCODE_PATTERN.test(newPasscode)) {
+      setMessage('パスコードは6桁の数字で入力してください。');
+      return;
+    }
+
     const success = await changePasscode(db, currentPasscode, newPasscode);
     setMessage(
       success ? 'パスコードを変更しました。' : '現在のパスコードが正しくありません。',
@@ -36,10 +48,18 @@ export function SettingsScreen() {
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    await importBackup(db, JSON.parse(text));
-    setMessage('バックアップを読み込みました。ロックして再度アンロックしてください。');
-    lock();
+    try {
+      const text = await file.text();
+      await importBackup(db, JSON.parse(text));
+      setMessage('バックアップを読み込みました。ロックして再度アンロックしてください。');
+      lock();
+    } catch {
+      setMessage(
+        'バックアップファイルの読み込みに失敗しました。ファイルの形式を確認してください。',
+      );
+    } finally {
+      event.target.value = '';
+    }
   };
 
   return (
@@ -58,6 +78,8 @@ export function SettingsScreen() {
           <input
             aria-label="現在のパスコード"
             inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={6}
             value={currentPasscode}
             onChange={(e) => setCurrentPasscode(e.target.value)}
           />
@@ -67,6 +89,8 @@ export function SettingsScreen() {
           <input
             aria-label="新しいパスコード"
             inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={6}
             value={newPasscode}
             onChange={(e) => setNewPasscode(e.target.value)}
           />
